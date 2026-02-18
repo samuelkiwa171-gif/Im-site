@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Gestion des visiteurs</title>
+
+<!-- Librairie PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body { font-family: Arial; padding: 15px; background:#f4f4f4; }
+h2 { color:#333; }
+input, button { padding:10px; margin:5px 0; width:100%; }
+button { border:none; cursor:pointer; }
+.green { background:#25D366; color:white; }
+.blue { background:#007bff; color:white; }
+.red { background:#dc3545; color:white; }
+table { width:100%; border-collapse: collapse; margin-top:10px; background:white; }
+th, td { border:1px solid #ccc; padding:8px; text-align:left; }
+.hidden { display:none; }
+</style>
+</head>
+
+<body>
+
+<h2>📝 Enregistrement du visiteur</h2>
+<input id="nom" placeholder="Nom du visiteur">
+<input id="motif" placeholder="Motif de la visite">
+<button class="blue" onclick="ajouterVisiteur()">Enregistrer</button>
+
+<hr>
+
+<h2>🔒 Accès à la liste</h2>
+<input id="password" type="password" placeholder="Mot de passe">
+<button onclick="verifierMotDePasse()">Voir la liste</button>
+
+<div id="listeSection" class="hidden">
+  <h2>📋 Liste des visiteurs</h2>
+
+  <button class="green" onclick="exporterExcel()">📥 Export Excel</button>
+  <button class="blue" onclick="exporterPDF()">📄 Export PDF</button>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nom</th>
+        <th>Motif</th>
+        <th>Date & Heure</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="liste"></tbody>
+  </table>
+</div>
+
+<hr>
+
+<h2>🚨 Urgence WhatsApp</h2>
+<input id="nomUrgence" placeholder="Votre nom">
+<input id="motifUrgence" placeholder="Votre problème">
+<button class="green" onclick="envoyerWhatsApp()">Envoyer WhatsApp</button>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  databaseURL: "https://gestion-visiteurs-12cf2-default-rtdb.firebaseio.com/"
+};
+
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+let visiteurs = [];
+
+/* AJOUTER VISITEUR */
+function ajouterVisiteur() {
+  const nom = document.getElementById("nom").value;
+  const motif = document.getElementById("motif").value;
+
+  if(!nom || !motif) return alert("Veuillez remplir tous les champs");
+
+  const date = new Date().toLocaleString();
+
+  database.ref("visiteurs").push({
+    nom: nom,
+    motif: motif,
+    date: date
+  });
+
+  document.getElementById("nom").value = "";
+  document.getElementById("motif").value = "";
+  alert("✅ Visiteur enregistré");
+}
+
+/* MOT DE PASSE */
+function verifierMotDePasse() {
+  if(document.getElementById("password").value !== "Samuel") {
+    alert("❌ Mot de passe incorrect");
+    return;
+  }
+  document.getElementById("listeSection").classList.remove("hidden");
+}
+
+/* LECTURE TEMPS RÉEL */
+database.ref("visiteurs").on("value", function(snapshot) {
+  visiteurs = [];
+  snapshot.forEach(function(childSnapshot) {
+    visiteurs.push({
+      id: childSnapshot.key,
+      nom: childSnapshot.val().nom,
+      motif: childSnapshot.val().motif,
+      date: childSnapshot.val().date
+    });
+  });
+  afficherListe();
+});
+
+/* AFFICHER */
+function afficherListe() {
+  const tbody = document.getElementById("liste");
+  tbody.innerHTML = "";
+
+  visiteurs.forEach(v => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${v.nom}</td>
+        <td>${v.motif}</td>
+        <td>${v.date}</td>
+        <td>
+          <button class="red" onclick="supprimer('${v.id}')">
+            Supprimer
+          </button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+/* SUPPRIMER */
+function supprimer(id) {
+  if(confirm("Voulez-vous supprimer ?")) {
+    database.ref("visiteurs/" + id).remove();
+  }
+}
+
+/* EXPORT EXCEL */
+function exporterExcel() {
+  if(visiteurs.length === 0) return alert("Aucune donnée");
+
+  let csv = "Nom,Motif,Date et Heure\n";
+  visiteurs.forEach(v => {
+    csv += `"${v.nom}","${v.motif}","${v.date}"\n`;
+  });
+
+  const blob = new Blob([csv], { type:"text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "liste_visiteurs.csv";
+  link.click();
+}
+
+/* EXPORT PDF */
+function exporterPDF() {
+  if(visiteurs.length === 0) return alert("Aucune donnée");
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.text("Liste des visiteurs", 10, 10);
+
+  let y = 20;
+  visiteurs.forEach((v, i) => {
+    doc.text(`${i+1}. ${v.nom} | ${v.motif} | ${v.date}`, 10, y);
+    y += 10;
+  });
+
+  doc.save("liste_visiteurs.pdf");
+}
+
+/* WHATSAPP */
+function envoyerWhatsApp() {
+  const nom = document.getElementById("nomUrgence").value;
+  const motif = document.getElementById("motifUrgence").value;
+
+  if(!nom || !motif) return alert("Remplissez tout");
+
+  const numero = "243831802574";
+  const msg = `URGENT\nNom: ${nom}\nProblème: ${motif}`;
+  window.open(`https://wa.me/${numero}?text=${encodeURIComponent(msg)}`, "_blank");
+}
+</script>
+
+</body>
+  </html>
